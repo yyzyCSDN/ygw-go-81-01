@@ -124,7 +124,10 @@ func (s *Service) Treat(id model.TankID) error {
 		return model.ErrTankNotFound
 	}
 	if err := s.startTreatment(tank); err != nil {
-		_ = fmt.Errorf("treat tank %s: %v", id, err)
+		// 任一步失败：标记为错误态，不落已处理状态，向上抛出 error 以便上层重试。
+		s.store.SetState(id, model.TankError, model.PhaseIdle)
+		s.recordFailure(id, err)
+		return fmt.Errorf("treat tank %s: %w", id, err)
 	}
 	s.store.SetState(id, model.TankTreated, model.PhaseIdle)
 	s.lock.MarkTreated(id)
