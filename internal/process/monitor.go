@@ -1,0 +1,79 @@
+package process
+
+import (
+	"context"
+
+	"bwt/internal/lock"
+	"bwt/internal/model"
+)
+
+func (s *Service) SetManualMode(manual bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.manual == manual {
+		return model.ErrAlreadyManual
+	}
+	s.manual = manual
+	return nil
+}
+
+
+
+func (s *Service) resumeAuto() {
+	s.queue = lock.NewDischargeQueue()
+}
+
+
+
+func (s *Service) dispatchPending() error {
+	snapshot := s.store.Snapshot()
+	for _, tank := range snapshot.Tanks {
+		if tank.State != model.TankTreated {
+			continue
+		}
+		if err := s.valves.OpenDischarge(&tank, contextBackground()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func contextBackground() context.Context {
+	return context.Background()
+}
+
+type Monitor struct {
+	service *Service
+}
+
+func NewMonitor(service *Service) *Monitor {
+	return &Monitor{service: service}
+}
+
+
+
+func (m *Monitor) Snapshot() model.TankSnapshot {
+	return m.service.Snapshot()
+}
+
+func (m *Monitor) PendingCount() int {
+	snapshot := m.service.Snapshot()
+	count := 0
+	for _, tank := range snapshot.Tanks {
+		if tank.State == model.TankPending {
+			count++
+		}
+	}
+	return count
+}
+
+func (m *Monitor) TreatedCount() int {
+	snapshot := m.service.Snapshot()
+	count := 0
+	for _, tank := range snapshot.Tanks {
+		if tank.State == model.TankTreated {
+			count++
+		}
+	}
+	return count
+}
