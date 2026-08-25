@@ -10,6 +10,7 @@ type Meter struct {
 	minRequired   float64
 	filterClogged bool
 	filterProbe   func() bool
+	cacheValid    bool
 	totalizer     *Totalizer
 	history       *FlowHistory
 }
@@ -47,17 +48,36 @@ func (m *Meter) BindFilterProbe(probe func() bool) {
 	defer m.mu.Unlock()
 	m.filterProbe = probe
 	m.filterClogged = probe()
+	m.cacheValid = true
+}
+
+// refreshFilterState re-probes the live filter state when the cache is stale
+// (e.g. after a backwash invalidation) so readers always observe the most
+// recently written filter state instead of a stale "clogged" value.
+func (m *Meter) refreshFilterState() {
+	if m.cacheValid {
+		return
+	}
+	if m.filterProbe != nil {
+		m.filterClogged = m.filterProbe()
+	}
+	m.cacheValid = true
 }
 
 func (m *Meter) IsFilterClogged() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.refreshFilterState()
 	return m.filterClogged
 }
 
+// InvalidateFilterState marks the cached filter state as stale so the next
+// read re-probes the live filter unit. Backwash completion calls this so the
+// flow side can no longer read the pre-backwash "clogged" value.
 func (m *Meter) InvalidateFilterState() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.cacheValid = false
 }
 
 
@@ -66,11 +86,13 @@ func (m *Meter) SetFilterClogged(clogged bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.filterClogged = clogged
+	m.cacheValid = true
 }
 
 func (m *Meter) FilterClogged() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.refreshFilterState()
 	return m.filterClogged
 }
 

@@ -99,7 +99,16 @@ func (u *Unit) CompleteBackwash() error {
 	u.state = model.FilterOnline
 	u.backwashCount++
 	u.lastBackwash = time.Now()
+	// Snapshot listeners under the lock so backwash completion can notify
+	// subscribers (e.g. the flow meter cache) without holding the unit lock
+	// while invoking them. Without this the cached filter state is never
+	// invalidated and readers keep observing the pre-backwash "clogged" value.
+	listeners := make([]func() error, len(u.backwashListeners))
+	copy(listeners, u.backwashListeners)
 	u.mu.Unlock()
+	for _, listener := range listeners {
+		_ = listener()
+	}
 	return nil
 }
 
