@@ -14,18 +14,21 @@ func (s *Service) SetManualMode(manual bool) error {
 		return model.ErrAlreadyManual
 	}
 	s.manual = manual
+	s.auto = !manual
+	if !manual {
+		s.resumeAuto()
+	}
 	return nil
 }
-
-
 
 func (s *Service) resumeAuto() {
 	s.queue = lock.NewDischargeQueue()
 }
 
-
-
 func (s *Service) dispatchPending() error {
+	if s.IsManual() {
+		return model.ErrManualOverride
+	}
 	snapshot := s.store.Snapshot()
 	for _, tank := range snapshot.Tanks {
 		if tank.State != model.TankTreated {
