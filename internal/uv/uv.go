@@ -36,12 +36,13 @@ func (u *Unit) SetFailed(failed bool) {
 	u.failed = failed
 }
 
-
-
 func (u *Unit) ApplySequence(sequence []model.DoseStep) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.sequence = append(u.sequence, sequence...)
+	// 切换排放标准时，剂量序列必须整体替换为新标准对应的序列，
+	// 不能在旧序列上叠加，否则 UV 单元读到的会是叠加后的旧剂量。
+	u.sequence = make([]model.DoseStep, len(sequence))
+	copy(u.sequence, sequence)
 }
 
 func (u *Unit) CurrentDose() int {
