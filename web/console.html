@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>船舶压载水处理系统</title>
+</head>
+<body>
+  <h1>船舶压载水处理系统</h1>
+  <p>压载水注入、过滤、紫外消毒、流量计量与排放联锁控制台。</p>
+  <button onclick="probe()">健康检查</button>
+  <pre id="output"></pre>
+  <script>
+    async function probe() {
+      const response = await fetch('/healthz');
+      const body = await response.json();
+      document.getElementById('output').textContent = JSON.stringify(body, null, 2);
+    }
+  </script>
+</body>
+</html>
